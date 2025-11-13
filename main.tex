@@ -1,0 +1,150 @@
+\documentclass[12pt]{beamer}
+\usetheme{Madrid}
+\usepackage[utf8]{inputenc}
+\usepackage[russian]{babel}
+\usepackage{amsmath, amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{hyperref}
+\hypersetup{colorlinks=true,linkcolor=blue,urlcolor=blue}
+
+\title{Семинар: Дизайн механизмов и моделирование Gonka (GNK)}
+\author{МФТИ — Токеномика, Семинар по лекции 8}
+\date{\today}
+
+\begin{document}
+
+\begin{frame}
+  \titlepage
+\end{frame}
+
+% ------------------------------------------------------------------
+\begin{frame}{Повестка}
+  \begin{itemize}
+    \item Задача 1. Bitcoin-style награды: 3×3 сценария роста сети
+    \item Задача 2. Персонализированный вестинг GNK
+    \item Задача 3. Reputation Days $\rightarrow$ доля GNK валидаторам
+    \item Задача 4. Коллатерал per Unit: как должен меняться
+    \item Задача 5. EIP-1559-подобная цена за GPU в GNK
+  \end{itemize}
+\end{frame}
+
+% ------------------------------------------------------------------
+\section{Задача 1. Bitcoin-style}
+\begin{frame}{Модель эмиссии и допущения}
+  \textbf{Параметры из Tokenomics:}
+  \begin{itemize}
+    \item Эпоха: 1 день, $R_0=323{,}000$ GNK/эпоха, экспоненциальный спад $R_t=R_0 e^{\rho t}$, $\rho=-0.000475$.
+    \item Хосты (майнеры) растут по ставке $g_N$ в год; мощность на майнера (GPT) — по ставке $g_G$ в год.
+    \item Вознаграждение за 1 GPT: $r_t = \dfrac{R_t}{N_t \cdot G_t}$.
+  \end{itemize}
+  \textbf{Сценарии:} $g_N \in \{50\%, 100\%, 200\%\}$, $g_G \in \{50\%, 100\%, 200\%\}$ (3×3).
+  \medskip
+
+  \textbf{Начальные условия (консервативно):} $N_0=1000$ майнеров, $G_0=1$ GPT/майнер.%
+  \footnotesize\par\vspace{4pt}Код расчётов и графиков: \texttt{scripts/model.py}, \texttt{scripts/generate\_plots.py}
+\end{frame}
+
+\begin{frame}{Эмиссия на единицу мощности}
+  \begin{center}
+    \includegraphics[width=\linewidth]{figs/reward_per_gpt.png}
+  \end{center}
+  \small Лог-масштаб подчёркивает: даже при одинаковой эмиссии \emph{результат на GPT} резко зависит от совокупного роста $N_t$ и $G_t$.
+\end{frame}
+
+\begin{frame}{Концентрация у ранних (первые 6 мес.)}
+  \begin{center}
+    \includegraphics[width=0.95\linewidth]{figs/early_cohort_share.png}
+  \end{center}
+  \small Ранняя когорта получает непропорционально высокую долю GNK при любом ускоренном росте сети; это аргумент за вестинг/репутацию.
+\end{frame}
+
+\begin{frame}{Снапшоты: 4/12/48 лет}
+  \small
+  \begin{itemize}
+    \item Для каждого сценария извлечены $r_t$ в точки 4, 12, 48 лет.
+    \item Файл: \texttt{figs/reward\_per\_gpt\_snapshots.csv}.
+    \item Вывод: \textbf{GNK за 1 GPT} снижается на порядки, поэтому окупаемость раннего железа максимальна в первые годы.
+  \end{itemize}
+\end{frame}
+
+% ------------------------------------------------------------------
+\section{Задача 2. Персонализированный вестинг}
+\begin{frame}{Формула персонализированного вестинга}
+  \textbf{Идея:} срок и клифф зависят от вклада и надёжности.
+  \[
+    T_i = T_{\mathrm{base}} \cdot \left(\frac{w_{\mathrm{ref}}}{w_i}\right)^{\beta}, \quad
+    \mathrm{cliff}_i = c_0 + c_1 \cdot \mathbf{1}\{\mathrm{rep}_i < \tau\}
+  \]
+  \[
+    w_i = \alpha_1 \cdot \mathrm{uptime}_i + \alpha_2 \cdot \mathrm{stake}_i + \alpha_3 \cdot \mathrm{rep}_i - \alpha_4 \cdot \mathrm{slashingRisk}_i
+  \]
+  \small
+  \begin{itemize}
+    \item Чем выше репутация/аптайм/коллатерал — тем короче $T_i$ и меньше клифф.
+    \item Новички/рискованные получают длиннее вестинг и/или больший клифф.
+    \item Выпуск — равномерно по дням; реализуемо встроенным \emph{personalized vesting} (см. Tokenomics 2.2).
+  \end{itemize}
+\end{frame}
+
+% ------------------------------------------------------------------
+\section{Задача 3. Репутация $\rightarrow$ валидаторы}
+\begin{frame}{Доля валидаторов от Reputation Days}
+  \textbf{Модель:} частота проверок линейно падает от $1.0$ до $0.01$ за $N=30$ дней.
+  Ожидаемая доля валидаторов $\approx \frac{1}{2}\cdot \mathrm{vfreq}(\mathrm{rep})$.
+  \begin{center}
+    \includegraphics[width=0.9\linewidth]{figs/validators_vs_reputation.png}
+  \end{center}
+  \small Высокая репутация снижает накладные издержки на валидацию и увеличивает чистую доходность исполнителей.
+\end{frame}
+
+% ------------------------------------------------------------------
+\section{Задача 4. Коллатерал Per Unit}
+\begin{frame}{Правило изменения коллатерала}
+  \textbf{Принцип:} повышать требования при концентрации хеш-пауэра.
+  \[
+    \mathrm{CPU}_t = \mathrm{CPU}_{0} \cdot \Bigl(1 + k \cdot \Bigl(\frac{\mathrm{HHI}_t}{\mathrm{HHI}_{\mathrm{ref}}} - 1\Bigr)\Bigr)
+  \]
+  \small где $\mathrm{HHI}_t \approx \phi_t \cdot \frac{1}{N_t}$, $\phi_t \downarrow$ по мере взросления рынка; \\
+  $\mathrm{CPU}_0=0.0625$ GNK (из Tokenomics), $\mathrm{HHI}_{\mathrm{ref}}=1/10\,000$, $k=1.5$.
+\end{frame}
+
+\begin{frame}{Динамика коллатерала (по сценариям)}
+  \begin{center}
+    \includegraphics[width=\linewidth]{figs/collateral_per_unit.png}
+  \end{center}
+  \small Требования выше на ранних стадиях/при малом $N_t$; стабилизируются по мере роста сети.
+\end{frame}
+
+% ------------------------------------------------------------------
+\section{Задача 5. Динамическая цена GPU (EIP-1559)}
+\begin{frame}{Формула ценообразования}
+  \textbf{Per-block:}
+  \[
+    P_{t+1} = P_t \cdot \Bigl(1 + \mathrm{clip}(\alpha \cdot (u_t - u^*), [-\delta, \delta])\Bigr),
+  \]
+  \small $u_t$ — загрузка модели, $u^*=0.5$, $\alpha=0.05$, $\delta=0.02$ (лимит шага), пол — 1 nicoin/токен. \\
+  Цена по моделям независима; первые 90 эпох — бесплатный грейс.
+\end{frame}
+
+\begin{frame}{Симуляция EIP-1559-пути}
+  \begin{center}
+    \includegraphics[width=\linewidth]{figs/eip1559_price.png}
+  \end{center}
+  \small Недозагрузка $\rightarrow$ цена стабильно снижается; перегрузка $\rightarrow$ цена плавно растёт, избегая резких рывков.
+\end{frame}
+
+% ------------------------------------------------------------------
+\section{Выводы}
+\begin{frame}{Ключевые выводы}
+  \begin{itemize}
+    \item При фиксированной эмиссии \textbf{доход на 1 GPT резко убывает} с ростом сети — ранние участники получают премию.
+    \item \textbf{Персонализация вестинга} и \textbf{репутация} уменьшают спекуляцию и накладные издержки валидации.
+    \item Требование \textbf{коллатерала} естественно привязывать к \textbf{концентрационному риску} (HHI).
+    \item EIP-1559-подобное \textbf{ценообразование} стабилизирует рынок мощности и повышает предсказуемость затрат.
+  \end{itemize}
+\end{frame}
+
+\end{document}
+
+
