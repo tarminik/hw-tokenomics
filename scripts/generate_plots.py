@@ -31,7 +31,7 @@ def plot_reward_per_gpt(scenarios, horizon_years=10, outdir="figs"):
     plt.yscale("log")
     plt.xlabel("Годы с генезиса")
     plt.ylabel("GNK за 1 GPT мощности (лог. масштаб)")
-    plt.title("Эмиссия на единицу мощности для 3×3 сценариев роста")
+    plt.title("Эмиссия на единицу мощности для 3×3 сценариев роста\n(совпадающие линии: одинаковая сумма g_N + g_G)")
     plt.legend(ncol=3, fontsize=8)
     plt.grid(True, which="both", ls="--", alpha=0.4)
     plt.tight_layout()
@@ -89,6 +89,39 @@ def plot_collateral_series(scenarios, horizon_years=10, outdir="figs"):
     plt.savefig(os.path.join(outdir, "collateral_per_unit.png"), dpi=200)
     plt.close()
 
+def plot_reward_heatmap(horizon_years=10, outdir="figs"):
+    ensure_dir(outdir)
+    mg_list = [0.5, 1.0, 2.0]
+    gg_list = [0.5, 1.0, 2.0]
+    data = np.zeros((len(mg_list), len(gg_list)))
+
+    for i, mg in enumerate(mg_list):
+        for j, gg in enumerate(gg_list):
+            sc = Scenario(name=f"{int(mg*100)}%×{int(gg*100)}%", miners_growth_y=mg, gpt_growth_y=gg)
+            sim = simulate_network(sc, years_horizon=horizon_years)
+            data[i, j] = sim["reward_per_gpt"][-1]  # value at the horizon
+
+    # Use log10 to highlight differences
+    with np.errstate(divide="ignore"):
+        log_data = np.log10(data)
+
+    plt.figure(figsize=(6, 4.5))
+    ax = sns.heatmap(
+        log_data,
+        annot=True,
+        fmt=".1f",
+        cmap="viridis",
+        xticklabels=[f"{int(x*100)}%" for x in gg_list],
+        yticklabels=[f"{int(x*100)}%" for x in mg_list],
+        cbar_kws={"label": "log10(GNK за 1 GPT) на горизонте 10 лет"},
+    )
+    ax.set_xlabel("Рост GPT/майнер (в год)")
+    ax.set_ylabel("Рост майнеров (в год)")
+    ax.set_title("Эмиссия на единицу мощности: матрица 3×3 (значения лог10)")
+    plt.tight_layout()
+    plt.savefig(os.path.join(outdir, "reward_per_gpt_heatmap.png"), dpi=200)
+    plt.close()
+
 
 def plot_eip1559(outdir="figs"):
     ensure_dir(outdir)
@@ -139,6 +172,7 @@ def main():
             scenarios.append(Scenario(name=f"{int(mg*100)}%×{int(gg*100)}%", miners_growth_y=mg, gpt_growth_y=gg))
 
     plot_reward_per_gpt(scenarios, horizon_years=10, outdir="figs")
+    plot_reward_heatmap(horizon_years=10, outdir="figs")
     plot_early_cohort_share(scenarios, horizon_years=10, outdir="figs")
     plot_validator_vs_reputation(outdir="figs")
     plot_collateral_series(scenarios, horizon_years=10, outdir="figs")
